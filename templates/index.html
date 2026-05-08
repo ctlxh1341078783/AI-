@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 用户需求发现系统</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+<style>
+  :root { --primary: #fe2c55; --primary-hover: #e0264a; --bg: #f5f5f5; --card-bg: #fff; --text: #222; --text-secondary: #888; --border: #e8e8e8; --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,.06); --green: #52c41a; --orange: #fa8c16; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+  .container { max-width:1300px; margin:0 auto; padding:16px; }
+
+  header { text-align:center; margin-bottom:14px; }
+  header h1 { font-size:20px; }
+  header p { font-size:12px; color:var(--text-secondary); }
+
+  .card { background:var(--card-bg); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px; margin-bottom:10px; }
+  .card h3 { font-size:14px; margin-bottom:10px; }
+
+  .form-row { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+  .form-group { display:flex; flex-direction:column; min-width:100px; }
+  .form-group.grow { flex:1; min-width:140px; }
+  label { font-size:11px; font-weight:600; margin-bottom:3px; color:#555; }
+  input, textarea { width:100%; padding:6px 8px; border:1px solid var(--border); border-radius:5px; font-size:12px; font-family:inherit; }
+  input:focus { outline:none; border-color:var(--primary); }
+
+  .btn { padding:6px 14px; border:none; border-radius:5px; font-size:12px; cursor:pointer; font-weight:600; transition:.2s; white-space:nowrap; }
+  .btn-primary { background:var(--primary); color:#fff; }
+  .btn-primary:hover { background:var(--primary-hover); }
+  .btn-primary:disabled { opacity:.4; cursor:not-allowed; }
+  .btn-outline { background:#fff; color:var(--primary); border:1px solid var(--primary); }
+  .btn-green { background:var(--green); color:#fff; }
+  .btn-green:disabled { opacity:.4; cursor:not-allowed; }
+
+  .status-msg { font-size:11px; margin-top:4px; }
+  .status-msg.ok { color:var(--green); }
+  .status-msg.err { color:#ff4d4f; }
+
+  /* 统计概览数字 */
+  .overview-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px; }
+  .ov-item { background:linear-gradient(135deg, #fff5f6, #fff); border-radius:6px; padding:10px; text-align:center; border:1px solid #ffe0e5; }
+  .ov-item .num { font-size:22px; font-weight:700; color:var(--primary); }
+  .ov-item .lbl { font-size:10px; color:var(--text-secondary); margin-top:2px; }
+
+  /* 统计Tab切换 */
+  .stat-tabs { display:flex; gap:2px; margin-bottom:12px; flex-wrap:wrap; }
+  .stat-tab { padding:5px 14px; border-radius:4px 4px 0 0; font-size:12px; cursor:pointer; border:1px solid transparent; background:#f5f5f5; color:#888; transition:.2s; }
+  .stat-tab:hover { color:#555; }
+  .stat-tab.active { background:#fff; color:var(--primary); border-color:var(--border); border-bottom-color:#fff; font-weight:600; }
+  .stat-panel { display:none; }
+  .stat-panel.active { display:block; }
+
+  /* 图表 */
+  .charts-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px; }
+  @media (max-width:768px) { .charts-row { grid-template-columns:1fr; } }
+  .chart-box { background:#fafafa; border-radius:6px; padding:6px; }
+  .chart-title { font-size:12px; font-weight:600; color:#555; margin-bottom:4px; }
+  .chart-inner { width:100%; height:320px; }
+  .chart-inner.tall { height:420px; }
+
+  /* 排行表格 */
+  .rank-table { width:100%; border-collapse:collapse; font-size:11px; }
+  .rank-table th { text-align:left; padding:6px 8px; background:#fafafa; border-bottom:2px solid var(--border); font-size:11px; color:#888; white-space:nowrap; }
+  .rank-table td { padding:5px 8px; border-bottom:1px solid #f0f0f0; }
+  .rank-table tr:hover td { background:#fff5f6; }
+  .num-col { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+  /* 步骤进度 */
+  .steps-bar { display:flex; gap:4px; margin-bottom:14px; flex-wrap:wrap; }
+  .step-dot { padding:5px 12px; border-radius:14px; font-size:11px; font-weight:600; background:#f0f0f0; color:#999; }
+  .step-dot.done { background:#f6ffed; color:var(--green); }
+  .step-dot.active { background:#fff0f3; color:var(--primary); }
+  .step-dot.error { background:#fff2f0; color:#ff4d4f; }
+
+  .collapsed { display:none !important; }
+  .result-box { background:#fafafa; border:1px solid var(--border); border-radius:6px; padding:14px; font-size:13px; line-height:1.7; max-height:500px; overflow-y:auto; }
+
+  .tag { display:inline-block; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600; }
+  .tag-high { background:#fff2f0; color:#ff4d4f; }
+  .tag-mid { background:#fff7e6; color:var(--orange); }
+  .tag-low { background:#f0f0f0; color:#999; }
+
+  .scroll-table { max-height:400px; overflow-y:auto; }
+
+  /* 图表解读提示 */
+  .chart-hint { font-size:11px; color:#999; margin-bottom:6px; line-height:1.5; background:linear-gradient(135deg, #fffbe6, #fff7e6); border-left:3px solid #faad14; padding:6px 10px; border-radius:0 4px 4px 0; }
+  .chart-hint .icon { margin-right:4px; }
+  .chart-hint strong { color:#d48806; }
+  .chart-title-row { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+  .chart-title-row .chart-title { margin-bottom:0; }
+  .chart-tag { display:inline-block; padding:1px 6px; border-radius:8px; font-size:10px; font-weight:600; }
+  .chart-tag.info { background:#e6f7ff; color:#1890ff; }
+  .chart-tag.warn { background:#fff7e6; color:#fa8c16; }
+  .chart-tag.success { background:#f6ffed; color:#52c41a; }
+
+  /* 表格 caption 提示 */
+  .table-hint { font-size:11px; color:#999; margin-bottom:6px; line-height:1.5; }
+  .table-hint strong { color:#555; }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <h1>AI 用户需求发现系统</h1>
+  <p>上传数据 → 统计概览 → AI多步分析 → 可操作方案 → Excel导出</p>
+</header>
+
+<!-- 加载 + 配置 -->
+<div class="card">
+  <div class="form-row">
+    <div class="form-group" style="width:200px;">
+      <label>加载数据</label>
+      <label class="btn btn-outline" style="cursor:pointer;margin:0;padding:6px 12px;">
+        选择 Excel 文件
+        <input type="file" id="excelFile" accept=".xlsx,.xls" onchange="loadExcel()" style="display:none;">
+      </label>
+    </div>
+    <div class="form-group grow">
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-...">
+    </div>
+    <button class="btn btn-outline" id="btnTest" onclick="testConnection()">测试连接</button>
+  </div>
+  <div id="loadStatus" class="status-msg" style="margin-top:6px;"></div>
+</div>
+
+<!-- ═══════════ 统计面板 ═══════════ -->
+<div class="card collapsed" id="statsCard">
+  <h3>数据统计</h3>
+
+  <!-- 概览数字 -->
+  <div class="overview-grid" id="overviewGrid"></div>
+
+  <!-- 统计Tab -->
+  <div style="margin-top:12px;">
+    <div class="stat-tabs" id="statTabs">
+      <div class="stat-tab active" onclick="switchStatTab('video')">视频排行</div>
+      <div class="stat-tab" onclick="switchStatTab('topic')">话题 &amp; 标签</div>
+      <div class="stat-tab" onclick="switchStatTab('comment')">评论分析</div>
+      <div class="stat-tab" onclick="switchStatTab('search')">搜索 &amp; 作者</div>
+    </div>
+
+    <!-- Tab1: 视频排行 -->
+    <div class="stat-panel active" id="panel-video">
+      <div class="charts-row">
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">视频点赞数分布</span><span class="chart-tag info">分布</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>看大部分视频集中在哪个区间。如果<strong>"0"占比很高</strong> = 大多数视频没流量；如果<strong>"1000+"占比多</strong> = 这个赛道容易出爆款。</div>
+          <div class="chart-inner" id="chartVideoLikesDist"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">视频评论数分布</span><span class="chart-tag info">分布</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>看用户的<strong>互动意愿</strong>。评论多的区间占比高 = 这个话题<strong>容易引发讨论</strong>，适合做互动型内容。</div>
+          <div class="chart-inner" id="chartVideoCommentsDist"></div>
+        </div>
+      </div>
+      <div style="margin-top:8px;">
+        <div class="stat-tabs" style="margin-bottom:6px;">
+          <div class="stat-tab active" onclick="switchVideoRank('likes')">点赞最多</div>
+          <div class="stat-tab" onclick="switchVideoRank('comments')">评论最多</div>
+          <div class="stat-tab" onclick="switchVideoRank('shares')">分享最多</div>
+          <div class="stat-tab" onclick="switchVideoRank('collects')">收藏最多</div>
+        </div>
+        <div class="table-hint">📊 <strong>怎么看：</strong>分别按<strong>点赞/评论/分享/收藏</strong>排序，找出各维度的<strong>头部视频</strong>。点赞高=内容好，评论高=话题争议性强，分享高=传播力强，收藏高=实用价值高。</div>
+        <div class="scroll-table"><table class="rank-table" id="videoRankTable"></table></div>
+      </div>
+    </div>
+
+    <!-- Tab2: 话题 & 标签 -->
+    <div class="stat-panel" id="panel-topic">
+      <div class="charts-row">
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">话题分布 Top 40</span><span class="chart-tag info">频次统计</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>柱子越长 = 该话题被越多视频使用 = <strong>越热门</strong>。优先关注排前面的高频话题，它们代表了这个搜索词下的<strong>主流内容方向</strong>。</div>
+          <div class="chart-inner tall" id="chartTopics"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">视频标签分布 Top 30</span><span class="chart-tag info">频次统计</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>标签是创作者自己打的分类标记，比话题更细粒度。柱子越长 = 该标签<strong>被创作者使用越多</strong>，反映<strong>内容定位偏好</strong>。结合下方标签对比表看互动数据更准。</div>
+          <div class="chart-inner tall" id="chartTags"></div>
+        </div>
+      </div>
+      <div class="charts-row" style="margin-top:8px;">
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">话题指标对比 Top 10</span><span class="chart-tag warn">互动效果</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>同一话题的4根柱子对比 = <strong>视频产出 vs 互动回报</strong>。如果"视频数"短但"均赞"长 = <strong>小而美的蓝海话题</strong>，内容少但效果好，值得优先做。不同话题横向对比找<strong>高转化话题</strong>。</div>
+          <div class="chart-inner tall" id="chartTopicCompare"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">话题共现关系 Top 15</span><span class="chart-tag success">关联发现</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>两个话题经常<strong>同时出现在同一个视频</strong>里 = 它们有内在关联。柱子越长 = 关联越强。<strong>怎么做：</strong>发布视频时同时带上这些高频共现话题，可以<strong>扩大曝光范围</strong>。</div>
+          <div class="chart-inner tall" id="chartTopicCooccur"></div>
+        </div>
+      </div>
+      <div class="chart-box" style="margin-top:8px;">
+        <div class="chart-title-row"><span class="chart-title">话题数据对比表</span><span class="chart-tag warn">详细数据</span></div>
+        <div class="table-hint">📊 <strong>怎么看：</strong>横向对比各话题的<strong>视频数 / 总点赞 / 总评论 / 均赞 / 均评</strong>。视频数少但均赞高 = <strong>蓝海话题</strong>；视频数多但均赞低 = <strong>红海话题</strong>。优先选择<strong>均赞高+视频数适中</strong>的话题切入。</div>
+        <div class="scroll-table"><table class="rank-table" id="topicStatsTable"></table></div>
+      </div>
+      <div class="chart-box" style="margin-top:8px;">
+        <div class="chart-title-row"><span class="chart-title">话题共现详情 Top 30</span><span class="chart-tag success">关联明细</span></div>
+        <div class="table-hint">📊 <strong>怎么看：</strong>列出<strong>共同出现次数</strong>最高的话题对。次数越高 = 两个话题越容易被同时使用。<strong>怎么做：</strong>做内容时选择排名靠前的话题组合，一条视频同时打上这对话题，覆盖两个受众圈层。</div>
+        <div class="scroll-table" style="max-height:300px;"><table class="rank-table" id="topicCooccurTable"></table></div>
+      </div>
+      <div class="chart-box" style="margin-top:8px;">
+        <div class="chart-title-row"><span class="chart-title">标签数据对比表</span><span class="chart-tag info">详细数据</span></div>
+        <div class="table-hint">📊 <strong>怎么看：</strong>和话题对比表逻辑一样，但粒度更细。标签是创作者自己打的，更能反映<strong>实际内容定位</strong>。找<strong>视频数适中+互动高</strong>的标签作为你的内容标签策略。</div>
+        <div class="scroll-table"><table class="rank-table" id="tagStatsTable"></table></div>
+      </div>
+    </div>
+
+    <!-- Tab3: 评论分析 -->
+    <div class="stat-panel" id="panel-comment">
+      <div class="charts-row">
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">评论点赞分布</span><span class="chart-tag info">热度分层</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>看评论的<strong>热度分层</strong>。如果"0赞"占比很大 = 大部分评论没人看；<strong>"100赞以上"越多 = 用户观点越容易引发共鸣</strong>。</div>
+          <div class="chart-inner" id="chartCommentLikesDist"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">评论高频词 Top 50</span><span class="chart-tag warn">用户声音</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>用户评论里<strong>反复出现的词</strong> = 用户最关心的事。这些词直接反映<strong>用户痛点和兴趣点</strong>，是做选题和产品优化的金矿。</div>
+          <div class="chart-inner tall" id="chartWords"></div>
+        </div>
+      </div>
+      <div class="chart-box" style="margin-top:8px;">
+        <div class="chart-title-row"><span class="chart-title">高赞评论 Top 20</span><span class="chart-tag warn">用户声音</span></div>
+        <div class="table-hint">📊 <strong>怎么看：</strong>点赞越高的评论 = <strong>越多人认同</strong>。逐条看这些高赞评论在说什么，它们代表<strong>大多数用户的真实想法</strong>。</div>
+        <div class="scroll-table"><table class="rank-table" id="topCommentsTable"></table></div>
+      </div>
+    </div>
+
+    <!-- Tab4: 搜索 & 作者 -->
+    <div class="stat-panel" id="panel-search">
+      <div class="charts-row">
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">相关搜索词 Top 30</span><span class="chart-tag info">搜索意图</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>这些是用户搜索这个关键词后，抖音推荐的<strong>相关搜索词</strong>。反映了<strong>用户的真实搜索意图</strong>，是选题和SEO关键词的优质来源。</div>
+          <div class="chart-inner tall" id="chartSearches"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title-row"><span class="chart-title">高产出作者 Top 15</span><span class="chart-tag warn">竞争格局</span></div>
+          <div class="chart-hint"><span class="icon">💡</span><strong>怎么看：</strong>视频数最多的作者 = <strong>这个赛道的头部玩家</strong>。他们的内容方向和风格值得研究，也反映了<strong>竞争集中度</strong>。</div>
+          <div class="chart-inner tall" id="chartAuthors"></div>
+        </div>
+      </div>
+      <div class="chart-box" style="margin-top:8px;">
+        <div class="chart-title-row"><span class="chart-title">全部相关搜索词</span><span class="chart-tag info">搜索意图</span></div>
+        <div class="table-hint">📊 <strong>怎么看：</strong>全部搜索词一览。这些词可以直接作为你的<strong>选题库</strong>和<strong>标题关键词</strong>，帮助你的视频被更多人搜到。</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;" id="allSearches"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ AI 分析 ═══════════ -->
+<div class="card collapsed" id="analyzeCard">
+  <h3>AI 需求分析</h3>
+  <div class="steps-bar" id="stepsBar">
+    <span class="step-dot" id="step1">1. 诉求提取</span>
+    <span class="step-dot" id="step2">2. 深度挖掘</span>
+    <span class="step-dot" id="step3">3. 关键词映射</span>
+    <span class="step-dot" id="step4">4. 机会评估</span>
+    <span class="step-dot" id="step5">5. 行动方案</span>
+  </div>
+  <div class="form-row">
+    <button class="btn btn-primary" id="btnRunAll" onclick="runAllSteps()">一键分析</button>
+    <button class="btn btn-outline" onclick="runStep('demands')" id="btnStep1" style="font-size:11px;">仅步骤1</button>
+    <button class="btn btn-outline" onclick="runStep('deep-dive')" id="btnStep2" style="font-size:11px;" disabled>仅步骤2</button>
+    <button class="btn btn-outline" onclick="runStep('keywords')" id="btnStep3" style="font-size:11px;" disabled>仅步骤3</button>
+    <button class="btn btn-outline" onclick="runStep('opportunity')" id="btnStep4" style="font-size:11px;" disabled>仅步骤4</button>
+    <button class="btn btn-outline" onclick="runStep('action-plan')" id="btnStep5" style="font-size:11px;" disabled>仅步骤5</button>
+    <button class="btn btn-green" id="btnExport" onclick="exportExcel()" style="font-size:11px;" disabled>导出 Excel 报告</button>
+  </div>
+  <div id="analyzeStatus" style="margin-top:8px;font-size:12px;color:var(--text-secondary);"></div>
+</div>
+
+<!-- ═══════════ 结果 ═══════════ -->
+<div class="card collapsed" id="resultCard">
+  <h3>分析结果</h3>
+  <div style="display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;" id="resultTabBtns"></div>
+  <div class="result-box" id="resultContent"></div>
+</div>
+
+</div>
+
+<script>
+let _stats = null;
+let _allResults = {};
+const STEP_NAMES = {demands:'诉求提取', 'deep-dive':'深度挖掘', keywords:'关键词映射', opportunity:'机会评估', 'action-plan':'行动方案'};
+const RESP_KEY = {demands:'demands', 'deep-dive':'deep_dive', keywords:'keywords', opportunity:'opportunity', 'action-plan':'action_plan'};
+const F = v => (v != null ? Number(v).toLocaleString() : '0');
+
+// ═══════════════════ 上传 ═══════════════════
+async function loadExcel() {
+  const file = document.getElementById('excelFile').files[0];
+  if (!file) return;
+  document.getElementById('loadStatus').textContent = '加载中...';
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    const resp = await fetch('/api/load-excel', {method:'POST', body:fd});
+    const data = await resp.json();
+    if (data.error) { alert(data.error); return; }
+    _stats = data.stats; _allResults = {};
+    document.getElementById('loadStatus').textContent = '已加载: '+data.filename;
+    document.getElementById('loadStatus').className = 'status-msg ok';
+    renderAllStats();
+    document.getElementById('statsCard').classList.remove('collapsed');
+    document.getElementById('analyzeCard').classList.remove('collapsed');
+    document.getElementById('btnRunAll').disabled = false;
+    document.getElementById('btnStep1').disabled = false;
+    resetSteps();
+  } catch(e) { alert('上传失败: '+e.message); }
+  document.getElementById('excelFile').value = '';
+}
+
+// ═══════════════════ 统计渲染 ═══════════════════
+function renderAllStats() {
+  renderOverview();
+  renderVideoRank('likes');
+  chartBar('chartVideoLikesDist', (s=_stats.video_likes_dist));
+  chartBar('chartVideoCommentsDist', (s=_stats.video_comments_dist));
+  chartBar('chartTopics', (s=_stats.topics));
+  chartBar('chartTags', (s=_stats.video_tags));
+  renderTopicStats();
+  renderTopicCompareChart();
+  renderTopicCooccurChart();
+  renderTopicCooccurTable();
+  renderTagStats();
+  chartPie('chartCommentLikesDist', (s=_stats.comment_likes_dist));
+  chartBar('chartWords', (s=_stats.words).slice(0, 50));
+  renderTopComments();
+  chartBar('chartSearches', (s=_stats.top_searches));
+  chartBar('chartAuthors', (s=_stats.top_authors).map(x => ({name:x.name, value:x.video_count})));
+  renderAllSearches();
+  // resize
+  window.onresize = () => document.querySelectorAll('.chart-inner').forEach(d => {
+    const inst = echarts.getInstanceByDom(d); if (inst) inst.resize();
+  });
+}
+
+function renderOverview() {
+  const o = _stats.overview || {};
+  document.getElementById('overviewGrid').innerHTML =
+    `<div class="ov-item"><div class="num">${o.video_count||0}</div><div class="lbl">视频总数</div></div>` +
+    `<div class="ov-item"><div class="num">${o.comment_count||0}</div><div class="lbl">评论总数</div></div>` +
+    `<div class="ov-item"><div class="num">${F(o.total_video_likes)}</div><div class="lbl">视频总点赞</div></div>` +
+    `<div class="ov-item"><div class="num">${F(o.total_video_comments)}</div><div class="lbl">视频总评论</div></div>` +
+    `<div class="ov-item"><div class="num">${F(o.total_video_shares)}</div><div class="lbl">视频总分享</div></div>` +
+    `<div class="ov-item"><div class="num">${F(o.total_video_collects)}</div><div class="lbl">视频总收藏</div></div>` +
+    `<div class="ov-item"><div class="num">${o.avg_likes_per_video||0}</div><div class="lbl">均赞/视频</div></div>` +
+    `<div class="ov-item"><div class="num">${o.avg_comments_per_video||0}</div><div class="lbl">均评/视频</div></div>` +
+    `<div class="ov-item"><div class="num">${F(o.max_video_likes)}</div><div class="lbl">最高视频点赞</div></div>` +
+    `<div class="ov-item"><div class="num">${o.max_video_comments||0}</div><div class="lbl">最高视频评论数</div></div>` +
+    `<div class="ov-item"><div class="num">${F(o.max_comment_likes)}</div><div class="lbl">最高评论点赞</div></div>` +
+    `<div class="ov-item"><div class="num">${o.search_count||0}</div><div class="lbl">相关搜索词</div></div>`;
+}
+
+// ── Tab切换 ──
+function switchStatTab(name) {
+  document.querySelectorAll('#statTabs .stat-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('#statTabs .stat-tab').forEach(t => {
+    if (t.textContent.includes({video:'视频', topic:'话题', comment:'评论', search:'搜索'}[name])) t.classList.add('active');
+  });
+  document.querySelectorAll('.stat-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  // ECharts resize
+  setTimeout(() => {
+    document.querySelectorAll('#panel-'+name+' .chart-inner').forEach(d => {
+      const inst = echarts.getInstanceByDom(d); if (inst) inst.resize();
+    });
+  }, 50);
+}
+
+function switchVideoRank(type) {
+  const tabs = document.querySelectorAll('#panel-video .stat-tabs .stat-tab');
+  tabs.forEach(t => t.classList.remove('active'));
+  tabs.forEach(t => { if (t.textContent.includes({likes:'点赞',comments:'评论',shares:'分享',collects:'收藏'}[type])) t.classList.add('active'); });
+  renderVideoRank(type);
+}
+
+function renderVideoRank(type) {
+  const key = {likes:'top_videos_by_likes', comments:'top_videos_by_comments', shares:'top_videos_by_shares', collects:'top_videos_by_collects'}[type];
+  const cols = {likes:'点赞', comments:'评论', shares:'分享', collects:'收藏'}[type];
+  const data = _stats[key] || [];
+  let h = `<thead><tr><th>#</th><th>视频描述</th><th>作者</th><th class="num-col">${cols}数</th><th class="num-col">点赞</th><th class="num-col">评论</th><th class="num-col">分享</th><th class="num-col">收藏</th><th>话题</th></tr></thead><tbody>`;
+  data.forEach((v,i) => {
+    h += `<tr><td>${i+1}</td><td title="${(v.desc||'')}">${(v.desc||'').substring(0,50)}</td>
+      <td>${v.author||''}</td><td class="num-col"><b>${F(v.value)}</b></td>
+      <td class="num-col">${F(v.likes)}</td><td class="num-col">${F(v.comments)}</td>
+      <td class="num-col">${F(v.shares)}</td><td class="num-col">${F(v.collects)}</td>
+      <td style="font-size:10px;color:#888;">${v.topic||''}</td></tr>`;
+  });
+  h += '</tbody>';
+  document.getElementById('videoRankTable').innerHTML = h;
+}
+
+function renderTopicCompareChart() {
+  const data = (_stats.topic_stats || []).slice(0, 10);
+  if (!data.length) return;
+  const dom = document.getElementById('chartTopicCompare');
+  let inst = echarts.getInstanceByDom(dom); if (inst) inst.dispose();
+  inst = echarts.init(dom);
+  inst.setOption({
+    tooltip: {trigger:'axis', axisPointer:{type:'shadow'},
+      formatter:function(params){var s='<b>'+params[0].name+'</b>';params.forEach(function(p){s+='<br/>'+p.marker+' '+p.seriesName+': <b>'+p.value+'</b>';});s+='<br/><span style="color:#999;font-size:10px;">Tips: 视频数少但均赞高=蓝海话题</span>';return s;}
+    },
+    legend: {top:0, textStyle:{fontSize:10}},
+    grid: {left:100, right:20, top:30, bottom:8},
+    xAxis: {type:'value'},
+    yAxis: {type:'category', data:data.map(d=>d.name||'').reverse(), axisLabel:{fontSize:9, width:95, overflow:'truncate'}},
+    series: [
+      {name:'视频数', type:'bar', data:data.map(d=>d.video_count||0).reverse(), itemStyle:{color:'#fe2c55'}},
+      {name:'总点赞/100', type:'bar', data:data.map(d=>Math.round((d.total_likes||0)/100)).reverse(), itemStyle:{color:'#fa8c16'}},
+      {name:'总评论', type:'bar', data:data.map(d=>d.total_comments||0).reverse(), itemStyle:{color:'#1890ff'}},
+      {name:'均赞', type:'bar', data:data.map(d=>d.avg_likes||0).reverse(), itemStyle:{color:'#52c41a'}}
+    ]
+  });
+}
+
+function renderTopicCooccurChart() {
+  const pairs = (_stats.topic_cooccur || []).slice(0, 15);
+  if (!pairs.length) return;
+  const dom = document.getElementById('chartTopicCooccur');
+  let inst = echarts.getInstanceByDom(dom); if (inst) inst.dispose();
+  inst = echarts.init(dom);
+  const labels = pairs.map(p => p.topic_a + ' & ' + p.topic_b);
+  const values = pairs.map(p => p.count || 0);
+  inst.setOption({
+    tooltip: {trigger:'axis', axisPointer:{type:'shadow'},
+      formatter:function(params){var p=params[0];return'<b>'+p.name+'</b><br/>共现次数: <b style="color:#722ed1">'+p.value+'</b> 次<br/><span style="color:#999;font-size:10px;">Tips: 次数越高=两个话题关联越紧密<br/>建议同时使用这两个话题发视频</span>';}
+    },
+    grid: {left:160, right:20, top:8, bottom:8},
+    xAxis: {type:'value', name:'共现次数'},
+    yAxis: {type:'category', data:labels.reverse(), axisLabel:{fontSize:9, width:155, overflow:'truncate'}},
+    series: [{type:'bar', data:values.reverse(), itemStyle:{color:'#722ed1'}}]
+  });
+}
+
+function renderTopicCooccurTable() {
+  const pairs = _stats.topic_cooccur || [];
+  let h = `<thead><tr><th>#</th><th>话题A</th><th>话题B</th><th class="num-col">共同出现次数</th></tr></thead><tbody>`;
+  pairs.forEach((p, i) => {
+    h += `<tr><td>${i+1}</td><td><b>${p.topic_a||''}</b></td><td><b>${p.topic_b||''}</b></td><td class="num-col">${p.count||0}</td></tr>`;
+  });
+  h += '</tbody>';
+  document.getElementById('topicCooccurTable').innerHTML = h;
+}
+
+function renderTagStats() {
+  const data = _stats.tag_stats || [];
+  let h = `<thead><tr><th>标签</th><th class="num-col">视频数</th><th class="num-col">总点赞</th><th class="num-col">总评论</th><th class="num-col">总分享</th><th class="num-col">总收藏</th><th class="num-col">均赞</th><th class="num-col">均评</th></tr></thead><tbody>`;
+  data.forEach(t => {
+    h += `<tr><td><b>${t.name||''}</b></td><td class="num-col">${F(t.video_count)}</td>
+      <td class="num-col">${F(t.total_likes)}</td><td class="num-col">${F(t.total_comments)}</td>
+      <td class="num-col">${F(t.total_shares)}</td><td class="num-col">${F(t.total_collects)}</td>
+      <td class="num-col">${t.avg_likes||0}</td><td class="num-col">${t.avg_comments||0}</td></tr>`;
+  });
+  h += '</tbody>';
+  document.getElementById('tagStatsTable').innerHTML = h;
+}
+
+function renderTopicStats() {
+  const data = _stats.topic_stats || [];
+  let h = `<thead><tr><th>话题</th><th class="num-col">视频数</th><th class="num-col">总点赞</th><th class="num-col">总评论</th><th class="num-col">总分享</th><th class="num-col">总收藏</th><th class="num-col">均赞</th><th class="num-col">均评</th></tr></thead><tbody>`;
+  data.forEach(t => {
+    h += `<tr><td><b>${t.name||''}</b></td><td class="num-col">${F(t.video_count)}</td>
+      <td class="num-col">${F(t.total_likes)}</td><td class="num-col">${F(t.total_comments)}</td>
+      <td class="num-col">${F(t.total_shares)}</td><td class="num-col">${F(t.total_collects)}</td>
+      <td class="num-col">${t.avg_likes||0}</td><td class="num-col">${t.avg_comments||0}</td></tr>`;
+  });
+  h += '</tbody>';
+  document.getElementById('topicStatsTable').innerHTML = h;
+}
+
+function renderTopComments() {
+  const data = _stats.top_comments_by_likes || [];
+  let h = `<thead><tr><th>#</th><th>评论内容</th><th>用户</th><th class="num-col">点赞</th><th class="num-col">回复</th><th>来源视频</th></tr></thead><tbody>`;
+  data.forEach((c,i) => {
+    h += `<tr><td>${i+1}</td><td>${(c.text||'').substring(0,100)}</td><td>${c.user||''}</td>
+      <td class="num-col"><b>${F(c.likes)}</b></td><td class="num-col">${c.reply_count||0}</td>
+      <td style="font-size:10px;color:#888;">${(c.video_desc||'').substring(0,40)}</td></tr>`;
+  });
+  h += '</tbody>';
+  document.getElementById('topCommentsTable').innerHTML = h;
+}
+
+function renderAllSearches() {
+  const data = _stats.related_searches || [];
+  document.getElementById('allSearches').innerHTML = data.map(s =>
+    `<span style="background:#fff0f3;color:var(--primary);padding:3px 10px;border-radius:12px;font-size:11px;">${s}</span>`
+  ).join('');
+}
+
+// ── 图表 ──
+function chartBar(id, data) {
+  const dom = document.getElementById(id);
+  if (!dom || !data || !data.length) return;
+  let inst = echarts.getInstanceByDom(dom); if (inst) inst.dispose();
+  inst = echarts.init(dom);
+  inst.setOption({
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},
+      formatter:function(params){if(!params||!params.length)return'';var p=params[0];return'<b>'+p.name+'</b><br/>出现次数: <b style="color:#fe2c55">'+(p.value||0)+'</b> 次<br/><span style="color:#999;font-size:10px;">数值越大 = 越热门/越常用</span>';}
+    },
+    grid:{left:110,right:20,top:8,bottom:8},
+    xAxis:{type:'value'}, yAxis:{type:'category',data:data.map(d=>d.name||'').reverse(),axisLabel:{fontSize:9,width:100,overflow:'truncate'}},
+    series:[{type:'bar',data:data.map(d=>d.value||0).reverse(),itemStyle:{color:'#fe2c55'}}]
+  });
+}
+function chartPie(id, data) {
+  const dom = document.getElementById(id);
+  if (!dom || !data || !data.length) return;
+  let inst = echarts.getInstanceByDom(dom); if (inst) inst.dispose();
+  inst = echarts.init(dom);
+  inst.setOption({
+    tooltip:{trigger:'item', formatter:function(p){return'<b>'+p.name+'</b><br/>数量: <b style="color:#fe2c55">'+(p.value||0)+'</b> ('+p.percent+'%)<br/><span style="color:#999;font-size:10px;">占比越大 = 这个区间越主流</span>';}}, legend:{bottom:0,textStyle:{fontSize:9}},
+    series:[{type:'pie',radius:['40%','70%'],center:['50%','45%'],
+      data:data.map(d=>({name:d.name||'',value:d.value||0})),label:{fontSize:10}}]
+  });
+}
+
+// ═══════════════════ AI ═══════════════════
+async function testConnection() {
+  const btn = document.getElementById('btnTest'), st = document.getElementById('loadStatus');
+  btn.disabled=true; btn.textContent='测试中...';
+  try {
+    const resp = await fetch('/api/test-connection', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({base_url:'https://api.deepseek.com/v1', api_key:document.getElementById('apiKey').value.trim(), model:'deepseek-v4-pro'})});
+    const d = await resp.json();
+    st.textContent = d.ok ? '连接成功!' : '失败: '+d.error;
+    st.className = 'status-msg '+(d.ok?'ok':'err');
+  } catch(e) { st.textContent='请求失败: '+e.message; st.className='status-msg err'; }
+  finally { btn.disabled=false; btn.textContent='测试连接'; }
+}
+
+function resetSteps() {
+  ['demands','deep-dive','keywords','opportunity','action-plan'].forEach((s,i) => {
+    document.getElementById('step'+(i+1)).className = 'step-dot';
+    document.getElementById('btnStep'+(i+1)).disabled = (i > 0);
+  });
+  document.getElementById('btnExport').disabled = true;
+  _allResults = {};
+  document.getElementById('resultCard').classList.add('collapsed');
+  document.getElementById('resultContent').innerHTML = '';
+  document.getElementById('resultTabBtns').innerHTML = '';
+}
+
+function markStep(step, status) {
+  const idx = {demands:1,'deep-dive':2,keywords:3,opportunity:4,'action-plan':5}[step];
+  document.getElementById('step'+idx).className = 'step-dot '+status;
+  if (idx < 5) document.getElementById('btnStep'+(idx+1)).disabled = (status !== 'done');
+}
+
+async function runStep(step) {
+  markStep(step, 'active');
+  document.getElementById('analyzeStatus').textContent = '正在执行: '+STEP_NAMES[step]+'...';
+  try {
+    const resp = await fetch('/api/analyze/'+step, {method:'POST'});
+    const data = await resp.json();
+    if (data.error) { markStep(step, 'error'); document.getElementById('analyzeStatus').textContent = data.error; return; }
+    _allResults[step] = data[RESP_KEY[step]] || data;
+    markStep(step, 'done');
+    document.getElementById('analyzeStatus').textContent = STEP_NAMES[step]+' 完成!';
+    showResult(step);
+  } catch(e) { markStep(step, 'error'); document.getElementById('analyzeStatus').textContent = '失败: '+e.message; }
+}
+
+async function runAllSteps() {
+  document.getElementById('btnRunAll').disabled = true;
+  resetSteps();
+  for (const step of ['demands','deep-dive','keywords','opportunity','action-plan']) {
+    await runStep(step);
+    if (document.getElementById('step'+({demands:1,'deep-dive':2,keywords:3,opportunity:4,'action-plan':5}[step])).className.includes('error')) break;
+  }
+  document.getElementById('btnRunAll').disabled = false;
+  document.getElementById('btnExport').disabled = false;
+  document.getElementById('analyzeStatus').textContent = '全部分析完成! 可导出 Excel 报告';
+  showResult('summary');
+}
+
+function showResult(tab) {
+  document.getElementById('resultCard').classList.remove('collapsed');
+  const btns = document.getElementById('resultTabBtns');
+  let h = '';
+  Object.keys(_allResults).forEach(k => { h += `<button class="btn btn-gray" onclick="showResult('${k}')" style="font-size:11px;">${STEP_NAMES[k]||k}</button>`; });
+  if (Object.keys(_allResults).length >= 5) h += `<button class="btn btn-primary" onclick="showResult('summary')" style="font-size:11px;">综合摘要</button>`;
+  btns.innerHTML = h;
+  const c = document.getElementById('resultContent');
+
+  if (tab === 'demands') {
+    const demands = _allResults.demands || [];
+    let html = `<h4>用户诉求清单 (${demands.length}个)</h4><table class="rank-table"><thead><tr><th>ID</th><th>诉求</th><th>类别</th><th>强度</th><th>关键词</th><th>评论证据</th></tr></thead><tbody>`;
+    demands.forEach(d => {
+      html += `<tr><td>${d.id||''}</td><td><b>${d.name||''}</b></td><td>${d.category||''}</td>
+        <td><span class="tag tag-${(d.strength||'低')==='高'?'high':(d.strength||'低')==='中'?'mid':'low'}">${d.strength||''}</span></td>
+        <td>${(d.keywords||[]).join(', ')}</td><td style="font-size:10px;">${(d.evidence||[]).map(e=>'· '+e).join('<br>')}</td></tr>`;
+    });
+    html += '</tbody></table>'; c.innerHTML = html;
+  } else if (tab === 'deep-dive') {
+    let html = '';
+    (_allResults['deep-dive']||[]).forEach(d => {
+      html += `<div style="margin-bottom:12px;padding:10px;background:#fff;border-radius:6px;border:1px solid var(--border);">
+        <h4>诉求: ${d.name||''}</h4>
+        <table class="rank-table"><tbody>
+          <tr><td style="width:80px;"><b>行为特征</b></td><td>${d.behavioral||''}</td></tr>
+          <tr><td><b>需求特征</b></td><td>${d.demand_characteristics||''}</td></tr>
+          <tr><td><b>心理特征</b></td><td>${d.psychological||''}</td></tr>
+          <tr><td><b>群体特征</b></td><td>${d.group_portrait||''}</td></tr>
+          <tr><td><b>痛点</b></td><td>${(d.pain_points||[]).join('; ')}</td></tr>
+          <tr><td><b>潜在需求</b></td><td>${(d.latent_needs||[]).join('; ')}</td></tr>
+          <tr><td><b>触发词</b></td><td>${(d.trigger_words||[]).join(', ')}</td></tr>
+        </tbody></table></div>`;
+    });
+    c.innerHTML = html || '暂无';
+  } else if (tab === 'keywords') {
+    const kw = _allResults.keywords || {};
+    let html = '<h4>关键词-需求映射</h4>';
+    (kw.keyword_mapping||[]).forEach(m => {
+      html += `<div style="margin:4px 0;padding:6px;background:#fff;border-radius:4px;"><b>${m.demand_name||''}</b>: ${(m.related_words||[]).join(', ')} → ${m.insight||''} <span class="tag tag-${(m.sentiment||'中性')==='正面'?'low':(m.sentiment||'中性')==='负面'?'high':'mid'}">${m.sentiment||''}</span></div>`;
+    });
+    html += '<h4 style="margin-top:12px;">需求类型识别规则</h4>';
+    (kw.demand_type_summary||[]).forEach(s => {
+      html += `<div style="margin:3px 0;padding:5px;background:#fff7e6;border-radius:4px;font-size:12px;"><b>${s.type||''}</b>: 看到 <code>${s.trigger_pattern||''}</code> → ${s.opportunity_signal||''} (约${s.total_mentions_estimate||0}次)</div>`;
+    });
+    c.innerHTML = html;
+  } else if (tab === 'opportunity') {
+    const opp = _allResults.opportunity || {};
+    let html = '<h4>商业机会评估</h4><table class="rank-table"><thead><tr><th>诉求</th><th>规模</th><th>付费</th><th>竞争</th><th>可行</th><th>评分</th><th>切入方式</th></tr></thead><tbody>';
+    (opp.opportunities||[]).forEach(o => {
+      html += `<tr><td><b>${o.demand_name||''}</b></td><td>${o.market_size_estimate||''}</td><td>${o.willingness_to_pay||''}</td><td>${o.competition_level||''}</td><td>${o.feasibility||''}</td><td><b>${o.score||''}</b></td><td style="font-size:10px;">${o.recommended_approach||''}</td></tr>`;
+    });
+    html += '</tbody></table>';
+    if (opp.top3) {
+      html += '<h4 style="margin-top:12px;">TOP 3 高价值需求</h4>';
+      opp.top3.forEach(t => {
+        html += `<div style="margin:6px 0;padding:8px;background:#fff0f3;border-radius:6px;"><b>#${t.rank} ${t.demand_name||''}</b>: ${t.reason||''}<br><span style="color:var(--primary);">第一步: ${t.first_step||''}</span></div>`;
+      });
+    }
+    if (opp.risk_warnings) html += '<div style="margin-top:8px;padding:6px;background:#fff2f0;border-radius:4px;font-size:11px;">⚠ '+opp.risk_warnings.map(r=>'· '+r).join('<br>')+'</div>';
+    c.innerHTML = html;
+  } else if (tab === 'action-plan') {
+    const ap = _allResults['action-plan'] || {};
+    let html = '<h4>立即行动</h4>';
+    (ap.immediate_actions||[]).forEach(a => {
+      html += `<div style="margin:4px 0;padding:8px;background:#fff;border-radius:4px;border-left:3px solid var(--primary);"><b>${a.action||''}</b> <span class="tag tag-low">难度:${a.effort||''}</span> <span class="tag tag-mid">${a.timeline||''}</span><br><span style="font-size:11px;">${a.how||''} | 面向:${a.target||''} | 预期:${a.expected_result||''}</span></div>`;
+    });
+    const cs = ap.content_strategy||{};
+    html += `<h4 style="margin-top:10px;">内容策略</h4><div>选题: ${(cs.recommended_topics||[]).join('; ')}</div><div>格式: ${(cs.content_formats||[]).join('; ')}</div><div>节奏: ${cs.publishing_rhythm||''}</div><div>开头话术: ${(cs.hook_templates||[]).join(' / ')}</div>`;
+    html += '<h4 style="margin-top:10px;">产品idea</h4>';
+    (ap.product_ideas||[]).forEach(p => {
+      html += `<div style="margin:3px 0;padding:6px;background:#f6ffed;border-radius:4px;"><b>${p.product||''}</b>: ${p.description||''}<br><span style="font-size:11px;">目标:${p.target_users||''} | MVP:${p.mvp||''} | 变现:${p.monetization||''}</span></div>`;
+    });
+    html += '<h4 style="margin-top:10px;">目标关键词</h4><div>'+(ap.keywords_to_target||[]).join(', ')+'</div>';
+    const rm = ap['30_day_roadmap']||{};
+    html += '<h4 style="margin-top:10px;">30天路线图</h4>';
+    for (const [k,v] of Object.entries(rm)) html += `<div style="margin:2px 0;"><b>${k}:</b> ${v}</div>`;
+    c.innerHTML = html;
+  } else if (tab === 'summary') {
+    const demands = _allResults.demands||[], opp = _allResults.opportunity||{}, ap = _allResults['action-plan']||{};
+    let html = `<h4>综合分析摘要</h4><p>共发现 <b>${demands.length}</b> 个用户诉求，覆盖 ${new Set(demands.map(d=>d.category)).size} 个类别。</p>`;
+    const top3 = opp.top3||[];
+    if (top3.length) html += '<p><b>TOP 3 机会:</b><br>'+top3.map(t=>`#${t.rank} ${t.demand_name||''} — ${t.reason||''}`).join('<br>')+'</p>';
+    html += '<p><b>建议第一步:</b><br>'+((ap.immediate_actions||[])[0]||{}).action||'开始内容测试'+'</p>';
+    c.innerHTML = html;
+  }
+}
+
+function exportExcel() { window.open('/api/export-report'); }
+</script>
+</body>
+</html>

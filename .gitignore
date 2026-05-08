@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# PyInstaller 构建产物
+build_temp/
+dist/
+*.spec
+*.pkg
+
+# macOS
+.DS_Store
+*.command.swp
+
+# IDE
+.vscode/
+.idea/
